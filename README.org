@@ -1,0 +1,424 @@
+#+TITLE: c4 - literate command-and-control
+#+SETUPFILE: https://fniessen.github.io/org-html-themes/org/theme-bigblow.setup
+#+NOTA_SETUPFILE: https://fniessen.github.io/org-html-themes/org/theme-readtheorg.setup
+#+HTML_HEAD_EXTRA: <link rel="alternate stylesheet" type="text/css" href="/c4style2.css" />
+
+# generated programs go to ./src when we
+# build inside a clone of the repository
+#+PROPERTY: dest src
+
+# generated documentation goes to ./docs
+#+PROPERTY: header-args :dest docs
+
+#+BEGIN_QUOTE
+"Restate the problem in terms of the solution."
+-variously attributed
+#+END_QUOTE
+
+*C4* is *Continuous Creation, Command & Control*, a literate technology control framework built atop [[https://git.sr.ht/~mplscorwin/orgvm][OrgVM]].
+
+* TODO Capabilities
+
+Documentation Centric Development
+ * [ ] document browser (for web)
+ * [ ] CRUD API (over http/s)
+ * [ ] in-line editor (for web)
+ * [ ] instrumentation (as svg)
+ * [ ] controls (as html)
+ * [ ] whole-network CI (via TLS)
+
+* INPROGRESS Documentation
+
+[[https://c4.ghostwheel.cloud/design.png]]
+
+
+*C4* builds atop [[https://git.sr.ht/~mplscorwin/orgvm][OrgVM]], which provides a framework for scheduled and on demand interaction with "literate documents". Literate documents are plain text files which represent all of the source and reference materials required for a given solution.
+
+*C4* adds a framework for encapsulation as well as system automation ("glue") functionality to provide continuous integration of and via web and document based user interfaces.
+
+ 1. a c4 document created or changed
+ 2. build and package
+ 3. perform universal changes, e.g. to DNS
+ 4. configure (virtualized) infrastructure
+ 5. update hosted packages
+ 6. HTTP server is ready, accept:
+    1. POST,DELETE - entire document (requires authorization)
+    2. PATCH - incremental (requires approval)
+    3. PUT - approve (requires authorization)
+
+[[https://c4.ghostwheel.cloud]]
+
+* INPROGRESS Application
+
+|-------------+----------------------|
+| Application | c4                   |
+| Design      | README.org           |
+| Contexts    | DNS network          |
+|             | UNIVERSE DNS vendor  |
+|             | system network host  |
+|             | project program      |
+|             | instance service job |
+|-------------+----------------------|
+
+* INPROGRESS State
+
+** TODO Feature Checklist
+
+ - [-] edit the notebook from a browser (webux)
+ - [ ] rebuild when the notebook changes
+   - [ ] push to revision control
+   - [ ] rebuild universe
+     - [ ] update DNS
+     - [ ] do packaging
+   - [ ] update hosts
+   - [ ] update packages
+   - [ ] restart instances
+   - [ ] notifications, monitoring, and statistics
+
+
+** TODO Capability Checklist
+
+Web
+ - [ ] process a document, generate index and fragments
+ - [ ] process an incremental change, write the change
+ - [ ] display incremental change list (diffs)
+ - [ ] save incremental change disposition (diffs)
+
+System
+ - [-] build from document
+ - [ ] rebuild after change approval
+
+* INPROGRESS Development
+
+# generated programs go to ./src when we
+# build inside a clone of the repository
+#+PROPERTY: dest src
+
+# generated documentation goes to ./docs
+#+PROPERTY: header-args :dest docs
+
+Programs to run within Emacs.
+
+** HTML rendering
+
+To render HTML from this document place your cursor (~point~, in Emacs terms) into the code below and press ~C-c C-c~ (~control+c~, twice).
+
+#+NAME: build_emacsRenderHTML
+#+BEGIN_SRC elisp :tangle no :results none
+(org-html-export-to-html)
+#+END_SRC
+
+** Performing Text Edits
+
+*** our/insert-point
+
+Insert the position in the document at point.
+
+#+NAME: setKeyInsertPoint
+#+BEGIN_SRC emacs-lisp :tangle c4.el :results none
+  (defun our/insert-point ()
+    "Insert the position in the document at point"
+    (interactive)
+    (kbd "C-c M-p")
+    (insert (format "%s" (point))))
+#+END_SRC
+
+**** Key Binding: C-c M-p
+
+Setup ~Control + C~ followed by ~Control + P~ to insert the position in the document at point.
+
+#+NAME: setKeyInsertPoint
+#+BEGIN_SRC emacs-lisp :tangle c4.el :results none
+  (global-set-key
+   (kbd "C-c M-p")
+   #'our/insert-point)
+#+END_SRC
+
+*** ndk/tangle-dir
+
+
+Insert the position in the document at point.
+
+# how do we put tangled files into folders? nickD's answer, here:
+#https://emacs.stackexchange.com/questions/61359/how-to-specify-a-directory-to-tangle-all-code-blocks-into
+#+NAME: setTangleDir
+#+BEGIN_SRC elisp :tangle c4.el :results none
+  (setq our/tangle-dir (org-entry-get nil "dest" t))
+
+  (defun our/org-babel-tangle-rename ()
+    (when our/tangle-dir
+      (let ((tangledir our/tangle-dir)
+            (tanglefile (buffer-file-name)))
+        (rename-file tanglefile tangledir t))))
+
+  ;; (add-hook 'org-babel-post-tangle-hook #'our/org-babel-tangle-rename)
+#+end_src
+
+** Project source rendering
+
+To render source files from this document place your cursor (~point~, in Emacs terms) into the code below and press ~C-c C-c~ (~control+c~, twice).
+
+#+NAME: build_emacsRenderHTML
+#+BEGIN_SRC emacs-lisp :tangle no :results none
+(org-babel-tangle)
+#+END_SRC
+
+** Extracting document data
+
+These functions are used when rendering files from the document.
+
+*** autogenerate File Name
+
+Return the current section name for use as a filename.
+
+#+NAME: getFileName
+#+BEGIN_SRC emacs-lisp :var p=4023 :tangle no :results src
+  (save-excursion
+    (goto-char p)
+    (nth 4 (org-heading-components)))
+#+END_SRC
+
+*** autogenerate Header Commentary
+
+Extract heading summary commentary.
+
+#+NAME: getCommentary
+#+BEGIN_SRC elisp :var p=0 :results src :noweb yes :tangle no
+  (save-excursion
+    (goto-char p)
+    (let ((s (progn
+  	     (while (not (or (bobp)
+  			     (looking-at "^$")))
+  	       (forward-line -1))
+  	     (point))))
+      (org-back-to-heading t)
+      (narrow-to-region s (point))
+      (prog1 (buffer-string) (widen))))
+#+END_SRC
+
+* Integration (in shell)
+
+These programs run from the command line and shell-scripts.
+
+** make.sh
+
+c4 build:MAIN (sh) - bootstraping procedure
+
+Section body.
+
+#+NAME: build_shellProcedure
+#+BEGIN_SRC sh :tangle make.sh :noweb strip-export
+  <<shbang_sh>>
+  # <<getCommentary(5993)>>
+  build.sh \
+      && ( mv *.{txt,md,html} doc; \
+    	 mv *.{el,sh} src )
+#+END_SRC
+
+
+** build.sh
+
+To render program sources and HTML, move to the directory where you cloned the project (or that you installed it to), then run:
+
+#+NAME: build_shellProcedure
+#+BEGIN_SRC sh :tangle build.sh :noweb strip-export
+<<shbang_sh>>
+# <<getCommentary(6428)>>
+emacs --batch -l build.el
+#+END_SRC
+
+** install.sh
+
+To install programs and configuration thus instantiate something, by default *C4*, itself.
+
+#+NAME: install_shellProcedure
+#+BEGIN_SRC sh :tangle install.sh :noweb strip-export
+  <<shbang_sh>>
+  # <<getCommentary(6697)>>
+
+  ## install to..
+  # instance name, default: c4
+  C4NAME=${C4NAME:="c4"}
+
+  # path to ln
+  C4SH_ln=${C4SH_ln:=/usr/bin/env ln}
+
+  # options to ln
+  C4SHOPT_ln=${C4SHOPT_ln:=""}
+
+  # install basepath
+  C4IB=${C4IB:=/var}
+  C4IF=${C4IF:=/sbin}
+
+  # install from..
+  # target name
+  C4TN=${C4TN:=$C4IN}
+  # repository path
+  C4RP=${C4RP:=./}
+
+  # what to install..
+  # file basename
+  C4FB=${C4FB:=README}
+  # source extention
+  C4SE=${C4SE:=org}
+  # target extention
+  C4TE=${C4TE:=html}
+
+  # final extention
+  C4FN=${C4FN:=$C4FB.$C4TE}
+
+  # source, default: ./README.org
+  input=${input:=$C4RP$C4FB.$C4SE}
+
+  # target, default: ./README.html
+  output=${output:=$C4RP$C4FN}
+
+  # install prefix
+  #C4IP=${C4IP:=$C4IB$C4IF/$C4NAME}
+  prefix=${prefix:=$C4IB/$C4NAME$C4IF}
+
+  # install, default: /var/c4/sbin/
+  install=${install:=$prefix/$C4FN}
+
+  if test $input -nt $output; then
+      echo "$( basename $0 .sh ): ERROR $input is NEWER than $output"
+      exit 1;
+  fi
+
+
+  if test -e $install; then
+      echo "$( basename $0 .sh ): STOP $install exists"
+      exit 0;
+  fi
+
+  if test ! -e $prefix ; then
+      mkdir -p $prefix;
+  fi
+
+  $C4SH_ln $C4SHOPT_ln $output $install \
+      && echo "$( basename $0 .sh ): $input -> $output -> $install (OK)" \
+      && exit;
+  RV=$?;
+  echo "$( basename $0 .sh ): FAILED: $input -> $output -> $install ($RV)";
+  exit 3
+
+#+END_SRC
+
+#+RESULTS: install_shellProcedure
+
+** tangle-README.sh
+
+#+NAME: tangleREADME_mainProcedure
+#+BEGIN_SRC sh :tangle tangle-README.sh :noweb strip-export
+<<shbang_sh>>
+emacs --batch -eval '(progn (setopt org-safe-remote-resources '"'"'("\\`https://fniessen\\.github\\.io/org-html-themes/org/theme-readtheorg\\.setup\\'"'"'" "\\`https://fniessen\\.github\\.io/org-html-themes/org/theme-bigblow\\.setup\\'"'"'") org-todo-keywords '"'"'((sequence "TODO" "INPROGRESS" "DONE"))) (find-file "README.org") (org-babel-tangle))'
+#+END_SRC
+
+** build.el
+
+#+NAME: build_emacsProcedure
+#+BEGIN_SRC emacs-lisp :tangle build.el :noweb strip-export
+      ;;; build.el --- build README.md from README.org     -*- lexical-binding: t; -*-
+      ;; Author: Corwin Brust <corwin@bru.st>
+      ;; <<copyrightAndLicense>>
+      ;;; Commentary:
+
+      ;; tangle sources then build README.{md,html,txt} from README.org
+
+      ;;; Code:
+
+      (require 'ox-md)  ;; maybe something to install ox-md from MELPA?
+      (require 'htmlize "/var/c2e2/orgvm/site-lisp/htmlize/htmlize.el" t)
+
+      (setopt org-safe-remote-resources
+      	  '("\\`https://fniessen\\.github\\.io/org-html-themes/org/theme-readtheorg\\.setup\\'"
+      	  "\\`https://fniessen\\.github\\.io/org-html-themes/org/theme-bigblow\\.setup\\'")
+    	  org-todo-keywords
+  	  '((sequence "TODO" "INPROGRESS" "DONE")))
+      (org-babel-do-load-languages
+       'org-babel-load-languages
+       '((C     . t)
+         (ditaa . t)
+         (dot   . t)
+         ;; (http  . t) ; local source
+         (emacs-lisp . t)
+         (latex . t)
+         ;(ruby . t)
+         (js    . t)
+         (perl  . t)
+         (plantuml . t)
+         (shell . t)
+         ;; (typescript . t) ; not always loaded
+         ))
+      (save-excursion
+        (find-file "README.org")
+        (org-babel-tangle)
+        (org-md-export-to-markdown)
+        (org-html-export-to-html)
+        ;;(org-latex-export-to-pdf) ;; ugly, omit for now
+        (org-ascii-export-to-ascii))
+
+      (provide 'build)
+      ;;; build.el ends here
+#+END_SRC
+
+* Boilerplate
+
+** About OrgVM
+
+This is an orgvm workbook. The sections provide summary, status, and technical detail in (increasingly, gradually) more "technical" terms.  You can replace this section with a description of your solution or leave (or move) it to plug [[https://git.sr.ht/~mplscorwin/orgvm][OrgVM]].
+
+** Interpreter Selection
+
+The "Sh-bang" line helps the operation system launch the right interpreter.
+
+*** Starting Perl
+
+#+NAME: shbang_perl
+#+BEGIN_SRC perl :noweb strip-export
+#!/usr/bin/env perl
+# <<copyrightAndLicense>>
+#+END_SRC
+
+*** Starting Shell
+
+#+NAME: shbang_sh
+#+BEGIN_SRC perl :noweb strip-export
+#!/usr/bin/sh
+# <<copyrightAndLicense>>
+#+END_SRC
+
+** Copyright and License
+
+**** C4 Design Diagram (CC-BY-4)
+The SVG and PNG graphics (~c4.svg~ and ~c4.png~) are provided under the terms of the [[https://creativecommons.org/licenses/by/4.0/][Creative Commons Attribution 4.0 International]] (CC-BY-4) or, at your option, any later international version of that license.  Please see the linked reference for details. In summary:
+#+BEGIN_QUOTE
+You may use this (or derived work, including for commercial purposes) however you must link here as well as share only under these same terms.
+#+END_QUOTE
+
+***** Reference links for attribution and hot-linking
+#+BEGIN_EXAMPLE
+    https://c4.ghostwheel.cloud/design.png
+    https://c4.ghostwheel.cloud/design.svg
+#+END_EXAMPLE
+
+*** The Rest of the Work (GPLv3+)
+This additional "boilerplate" (or "standard text") identifies the author and designates the program and materials, except as otherwise stated above regarding [[C4 Design Diagram (CC-BY-4)][C4 Design Diagram]] as free software by specifying a free software license (the GNU Public License, version three or any later).
+
+#+NAME: copyrightAndLicense
+#+BEGIN_SRC text
+  Copyright 2025 Corwin Brust <corwin@bru.st>
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful, but
+  WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+  General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program. If not, see https://www.gnu.org/licenses/.
+#+END_SRC
